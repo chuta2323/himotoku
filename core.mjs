@@ -1,55 +1,14 @@
 /** @file core.mjs @brief Mapping and safe write-back. */
 export const TYPES = {
-  "u8": [
-    "Uint8",
-    1,
-    0,
-    255
-  ],
-  "i8": [
-    "Int8",
-    1,
-    -128,
-    127
-  ],
-  "u16": [
-    "Uint16",
-    2,
-    0,
-    65535
-  ],
-  "i16": [
-    "Int16",
-    2,
-    -32768,
-    32767
-  ],
-  "u32": [
-    "Uint32",
-    4,
-    0,
-    4294967295
-  ],
-  "i32": [
-    "Int32",
-    4,
-    -2147483648,
-    2147483647
-  ],
-  "f32": [
-    "Float32",
-    4
-  ],
-  "f64": [
-    "Float64",
-    8
-  ],
-  "bool": [
-    "Uint8",
-    1,
-    0,
-    1
-  ]
+  u8: ['Uint8', 1, 0, 255],
+  i8: ['Int8', 1, -128, 127],
+  u16: ['Uint16', 2, 0, 65535],
+  i16: ['Int16', 2, -32768, 32767],
+  u32: ['Uint32', 4, 0, 4294967295],
+  i32: ['Int32', 4, -2147483648, 2147483647],
+  f32: ['Float32', 4],
+  f64: ['Float64', 8],
+  bool: ['Uint8', 1, 0, 1]
 };
 const MAX_FIELDS = 1000;
 const MAX_DEPTH = 128;
@@ -120,8 +79,9 @@ function scan(source) {
       const value=JSON.parse(token.raw);
       const type=value===null?'null':typeof value;
       const entry={...token,path,value,type,key:type==='number'?decimalParts(token.raw).key:value};
-      tokens.set(JSON.stringify(path),entry);
-      nodes.set(JSON.stringify(path),entry);
+      const key=JSON.stringify(path);
+      tokens.set(key,entry);
+      nodes.set(key,entry);
     }
   }
   visit([],next(),0);
@@ -162,7 +122,7 @@ export function resolve(raw,map) {
     }
     const token=raw.tokens.get(JSON.stringify(field.path));
     check(token&&token.type===field.type,'Missing or mismatched path: '+field.name);
-    const unsafe=token.type==='number'&&(!Number.isFinite(token.value)||Number.isInteger(token.value)&&!Number.isSafeInteger(token.value)||decimalParts(token.raw).key!==decimalParts(formatValue(token.value)).key);
+    const unsafe=token.type==='number'&&(!Number.isFinite(token.value)||Number.isInteger(token.value)&&!Number.isSafeInteger(token.value)||token.key!==decimalParts(formatValue(token.value)).key);
     return {...field,value:token.value,readOnly:field.readOnly===true||unsafe||token.type==='null'};
   });
 }
@@ -183,12 +143,11 @@ export function validateDefinition(map) {
     const integer=map.format==='binary'?['u8','i8','u16','i16','u32','i32'].includes(field.type):field.type==='number';
     check(field.display===undefined||['dec','hex','bin'].includes(field.display)&&(field.display==='dec'||integer),'Invalid display: '+field.name);
     if (map.format==='binary') {
-      check(Object.hasOwn(TYPES,field.type),'Unsupported type: '+field.type);
+      check(typeof field.type==='string'&&Object.hasOwn(TYPES,field.type),'Unsupported type: '+field.type);
       const [,size]=TYPES[field.type];
       check(Number.isSafeInteger(field.offset)&&field.offset>=0&&Number.isSafeInteger(field.offset+size),'Invalid offset: '+field.name);
       check(size===1||['le','be'].includes(field.endian),'Endian must be le or be: '+field.name);
-      check(!ranges.some(([start,end])=>field.offset<end&&field.offset+size>start),'Overlapping fields: '+field.name);
-      ranges.push([field.offset,field.offset+size]);
+      ranges.push({start:field.offset,end:field.offset+size,name:field.name});
     } else {
       check(['string','number','boolean','null'].includes(field.type),'Unsupported JSON type.');
       check(Array.isArray(field.path)&&field.path.every(p=>typeof p==='string'||Number.isSafeInteger(p)&&p>=0),'Invalid JSON path.');
@@ -207,6 +166,10 @@ export function validateDefinition(map) {
       }
     }
   }
+  ranges.sort((a,b)=>a.start-b.start);
+  for (let i=1;i<ranges.length;i++) {
+    check(ranges[i].start>=ranges[i-1].end,'Overlapping fields: '+ranges[i].name);
+  }
 }
 
 /** @brief Normalize a decimal lexeme without rounding its digits.
@@ -220,7 +183,9 @@ function decimalParts(text) {
   const digits=((m[2]??'')+fraction).replace(/^0+/,'');
   const sign=m[1]==='-'?'-':'';
   if (!digits) return {key:sign+'0',integer:true,zero:true};
-  const trimmed=digits.replace(/0+$/,'');
+  let end=digits.length;
+  while (digits[end-1]==='0') { end--; }
+  const trimmed=digits.slice(0,end);
   const exponent=Number(m[5]??0);
   const scale=exponent-fraction.length+digits.length-trimmed.length;
   const key=Number.isSafeInteger(exponent)&&Number.isSafeInteger(scale)?sign+trimmed+'e'+scale:'literal:'+text;
@@ -290,7 +255,7 @@ export function parseValue(field,input,format) {
  */
 export function modify(raw,map,edits) {
   const fields=new Map(resolve(raw,map).map(f=>[f.name,f]));
-  const bytes=raw.format==='binary'?raw.data.slice():null;
+  const bytes=raw.format==='binary'?new Uint8Array(raw.data):null;
   const view=bytes?new DataView(bytes.buffer):null;
   const replacements=[];
   for (const [name,input] of edits) {
@@ -306,11 +271,15 @@ export function modify(raw,map,edits) {
     }
   }
   if (bytes) return bytes;
-  let source=raw.data;
-  for (const t of replacements.sort((a,b)=>b.start-a.start)) {
-    source=source.slice(0,t.start)+t.replacement+source.slice(t.end);
+  if (!replacements.length) return raw.data;
+  const parts=[];
+  let cursor=0;
+  for (const token of replacements.sort((a,b)=>a.start-b.start)) {
+    parts.push(raw.data.slice(cursor,token.start),token.replacement);
+    cursor=token.end;
   }
-  return source;
+  parts.push(raw.data.slice(cursor));
+  return parts.join('');
 }
 
 /** @brief Report Map definition and compatibility errors by row.
@@ -323,6 +292,16 @@ export function inspectDefinition(map,raw=null) {
   let error='',rawError='';
   try { validateDefinition(map); } catch(e) { error=e.message; }
   if (!map||!Array.isArray(map.fields)||!['binary','json'].includes(map.format)||map.fields.length>MAX_FIELDS) return {error,rawError,errors,compatibility};
+  if (!error) {
+    if (!raw) return {error,rawError,errors,compatibility};
+    if (raw.format!==map.format) return {error,rawError:'Raw and Map formats differ.',errors,compatibility};
+    try {
+      resolve(raw,map);
+      return {error,rawError,errors,compatibility};
+    } catch {
+      // Resolve individual fields below to identify every incompatible row.
+    }
+  }
   const names=new Map(),locations=new Map(),ranges=[];
   for (const [i,field] of map.fields.entries()) {
     try { validateDefinition({...map,fields:[field]}); } catch(e) { errors.set(i,e.message);continue; }

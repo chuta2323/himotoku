@@ -10,8 +10,9 @@ const JSON_TYPES = ['string','number','boolean','null'];
 const $ = id=>document.getElementById(id);
 let raw=null,rawName='',rawSize=0,activeMap=null,mapName='',draft=null,fields=[],mapError='';
 let history=createHistory(),comparison=null,compareName='',page=0,diffPage=0;
-let sortKey='',ascending=true,jsonMode=false,busy=false,dirtyMap=false;
+let sortKey='',ascending=true,jsonMode=false,busy=false;
 const collapsed=new Set();
+const fieldCollator=new Intl.Collator(undefined,{numeric:true});
 let persistence=createMapPersistence(),rawExported='',previewSelection=null;
 let mapUndo=[],mapRedo=[];
 const MAX_MAP_HISTORY=30;
@@ -144,7 +145,6 @@ function installRaw(data,name,size) {
     draft={version:1,format:raw.format,fields:[]};
     markMapSaved(persistence,signature(draft),null);
     syncDraft();
-    renderMap();
   }
   reconcile();
   status(mapError?'Rawを登録しました。Mapとの適合性を確認してください: '+mapError:'Rawを登録しました。',!!mapError);
@@ -164,7 +164,6 @@ function installMap(definition,name,imported=true) {
   activeMap=structuredClone(definition);
   draft=structuredClone(definition);
   mapName=name;
-  dirtyMap=false;
   if (imported||previous!==next) {
     history=createHistory();rawExported='';
   }
@@ -173,7 +172,6 @@ function installMap(definition,name,imported=true) {
     $('format').value=definition.format;
   }
   syncDraft();
-  renderMap();
   reconcile();
   status(mapError?'Mapを登録しました。Rawとの適合性を確認してください: '+mapError:'Mapを登録しました。',!!mapError);
 }
@@ -226,6 +224,17 @@ async function readUrl(address) {
   for (const chunk of chunks) {
     bytes.set(chunk,pos);
     pos+=chunk.length;
+  }
+  return bytes;
+}
+/** @brief Decode validated hexadecimal bytes on browsers without Uint8Array.fromHex.
+ * @param [in] hex Even-length hexadecimal input.
+ * @return Decoded bytes.
+ */
+function decodeHex(hex) {
+  const bytes=new Uint8Array(hex.length/2);
+  for (let i=0;i<bytes.length;i++) {
+    bytes[i]=parseInt(hex.slice(2*i,2*i+2),16);
   }
   return bytes;
 }
@@ -300,7 +309,7 @@ function getDraft() {
   if (!draft) {
     throw Error('Mapを登録または作成してください。');
   }
-  return structuredClone(draft);
+  return draft;
 }
 /** @brief Show draft state and available actions. */
 function mapState() {
@@ -308,7 +317,7 @@ function mapState() {
   if (draft||jsonMode) {
     try { parsed=getDraft();report=inspectDefinition(parsed,raw);error=report.error; } catch(e) { error=e.message; }
   }
-  dirtyMap=(!!draft||jsonMode)&&draftSignature()!==signature(activeMap);
+  const dirtyMap=(!!draft||jsonMode)&&draftSignature()!==signature(activeMap);
   const warning=error||report?.rawError||mapError;
   $('map-state').textContent=(parsed?.format||draft?.format||'未登録')+(dirtyMap?' · 未適用':'')+(unsavedMap()?' · 未出力':'')+(warning?' · '+warning:'');
   $('map-state').classList.toggle('error',!!warning);
@@ -366,7 +375,6 @@ function setField(field,key,value) {
   } else {
     field[key]=value;
   }
-  dirtyMap=true;
   syncDraft();
   mapState();
 }
@@ -480,22 +488,17 @@ function mapPosition(field) {
  * @param [in] field Proposed field.
  */
 function appendField(field) {
-  if (jsonMode) {
-    const parsed=getDraft();
-    validateDefinition(parsed);
-    draft=parsed;
-    jsonMode=false;
-  }
-  if (!draft) {
-    draft={version:1,format:raw?.format||$('format').value,fields:[]};
-  }
-  if (draft.fields.length>=1000) {
+  const target=jsonMode?getDraft():draft??{version:1,format:raw?.format||$('format').value,fields:[]};
+  if (jsonMode) validateDefinition(target);
+  if (target.fields.length>=1000) {
     throw Error('Mapは最大1000項目です。');
   }
-  if (raw&&draft.format!==raw.format) {
+  if (raw&&target.format!==raw.format) {
     throw Error('RawとMapの形式が異なります。');
   }
   rememberMap();
+  draft=target;
+  jsonMode=false;
   const base=field.name;
   let suffix=2;
   while (draft.fields.some(f=>f.name===field.name)) {
@@ -503,7 +506,7 @@ function appendField(field) {
   }
   draft.fields.push(field);
   selectedMapIndex=draft.fields.length-1;
-  dirtyMap=true;syncDraft();renderMap();tab('map');
+  syncDraft();renderMap();tab('map');
 }
 /** @brief Format a field location.
  * @param [in] field Resolved field. @return Address or path.
@@ -556,7 +559,7 @@ function renderRaw() {
       items.sort((a,b)=>{
         const x=sortKey==='position'?(raw.format==='binary'?a.offset:position(a)):a[sortKey];
         const y=sortKey==='position'?(raw.format==='binary'?b.offset:position(b)):b[sortKey];
-        return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*(ascending?1:-1);
+        return (typeof x==='number'&&typeof y==='number'?x-y:fieldCollator.compare(String(x),String(y)))*(ascending?1:-1);
       });
     }
     if (group||groups.size>1) {
@@ -595,6 +598,8 @@ function renderRaw() {
         }
         input=control(bool?'checkbox':f.type==='string'?'textarea':'text',value,f.name);
       }
+      const textEditor=input.type==='text'||input.tagName==='TEXTAREA';
+      if (textEditor) input.defaultValue=input.value;
       input.disabled=f.readOnly;
       const valueCell=cell(row);valueCell.className='raw-value';
       valueCell.append(input);
@@ -630,6 +635,7 @@ function renderRaw() {
         if (numeric) {
           try { input.value=formatValue(unchanged?f.value:parseValue(f,proposed,raw.format),rep); } catch {}
         }
+        if (textEditor) input.defaultValue=input.value;
         if ($('changed').checked&&!history.edits.has(f.name)) { renderRaw(); }
         else { refresh();summary(); }
       });
@@ -673,7 +679,7 @@ function renderInspect() {
     const pre=document.createElement('pre');
     pre.append(document.createTextNode('Offset    00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ASCII\n'));
     for (let start=page*step;start<Math.min(size,(page+1)*step);start+=16) {
-      const bytes=raw.data.slice(start,Math.min(start+16,size));
+      const bytes=raw.data.subarray(start,Math.min(start+16,size));
       pre.append(document.createTextNode(start.toString(16).toUpperCase().padStart(8,'0')+'  '));
       for (const [i,byte] of bytes.entries()) {
         const text=byte.toString(16).toUpperCase().padStart(2,'0');
@@ -694,7 +700,10 @@ function renderInspect() {
     for (const label of ['Path','Type','Value','']) {
       const th=document.createElement('th');th.textContent=label;head.append(th);
     }
-    for (const token of Array.from(raw.tokens.values()).slice(page*step,(page+1)*step)) {
+    let index=0;
+    for (const token of raw.tokens.values()) {
+      if (index>=((page+1)*step)) break;
+      if (index++<page*step) continue;
       const row=body.insertRow();
       if (previewSelection?.key===JSON.stringify(token.path)) { row.className='preview-selected'; }
       cell(row,JSON.stringify(token.path));cell(row,token.type);cell(row,token.raw);
@@ -758,10 +767,10 @@ $('paste-load').addEventListener('click',()=>run(()=>{
     loadRaw(new TextEncoder().encode(text),'pasted.json',format);
   } else {
     const hex=text.replace(/\s/g,'');
-    if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex)||hex.length/2>MAX_BYTES) {
+    if (!hex.length||hex.length%2||hex.length/2>MAX_BYTES||/[^0-9a-f]/i.test(hex)) {
       throw Error('有効なHEXバイト列を入力してください。');
     }
-    loadRaw(Uint8Array.from(hex.match(/../g),part=>parseInt(part,16)),'pasted.dat',format);
+    loadRaw(Uint8Array.fromHex ? Uint8Array.fromHex(hex) : decodeHex(hex),'pasted.dat',format);
   }
 }));
 $('map-file').addEventListener('change',event=>{
@@ -780,7 +789,7 @@ $('new-map').addEventListener('click',()=>run(()=>{
   rememberMap();
   selectedMapIndex=-1;
   draft={version:1,format:$('format').value,fields:[]};
-  dirtyMap=true;jsonMode=false;syncDraft();renderMap();tab('map');
+  jsonMode=false;syncDraft();renderMap();tab('map');
 }));
 $('download-map-sample').addEventListener('click',()=>run(()=>{
   const format=$('format').value;
@@ -812,7 +821,7 @@ $('toggle-editor').addEventListener('click',()=>run(()=>{
 let jsonRecorded=false;
 $('definition').addEventListener('focus',()=>{jsonRecorded=false;});
 $('definition').addEventListener('beforeinput',()=>{if (!jsonRecorded) { rememberMap();jsonRecorded=true; }});
-$('definition').addEventListener('input',()=>{dirtyMap=true;mapState();});
+$('definition').addEventListener('input',()=>{mapState();});
 $('map-undo').addEventListener('click',()=>stepMap('undo'));
 $('map-redo').addEventListener('click',()=>stepMap('redo'));
 $('save-map').addEventListener('click',()=>run(()=>{
@@ -846,7 +855,7 @@ $('clear-raw').addEventListener('click',()=>run(()=>{
 }));
 $('clear-map').addEventListener('click',()=>run(()=>{
   if (!confirmMap()||!confirmRaw()) return;
-  activeMap=null;draft=null;mapName='';jsonMode=false;dirtyMap=false;persistence=createMapPersistence();mapUndo=[];mapRedo=[];selectedMapIndex=-1;
+  activeMap=null;draft=null;mapName='';jsonMode=false;persistence=createMapPersistence();mapUndo=[];mapRedo=[];selectedMapIndex=-1;
   history=createHistory();rawExported='';syncDraft();reconcile();status('Mapの登録を解除しました。');
 }));
 $('prev').addEventListener('click',()=>{page--;renderInspect();});
@@ -909,9 +918,11 @@ $('export').addEventListener('click',()=>run(()=>{
   status('編集済みコピーのダウンロードを開始しました。元ファイルは変更していません。');
 }));
 window.addEventListener('beforeunload',event=>{
-  if (unsavedRaw()||unsavedMap()) {event.preventDefault();event.returnValue='';}
+  const editor=document.activeElement;
+  const pending=editor?.matches('#fields input[type=text], #fields textarea')&&editor.value!==editor.defaultValue;
+  if (pending||unsavedRaw()||unsavedMap()) {event.preventDefault();event.returnValue='';}
 });
-tab('setup');renderMap();reconcile();
+tab('setup');reconcile();
 
 /** @brief Register offline support without reloading active editing sessions. */
 if ('serviceWorker' in navigator && window.isSecureContext) {

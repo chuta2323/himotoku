@@ -77,8 +77,13 @@ export function compareRaw(before,after,page=0,size=50) {
     count++;
   }
   if (before.format==='binary') {
-    for (let i=0;i<Math.max(before.data.length,after.data.length);i++) {
-      collect(i,before.data[i],after.data[i]);
+    const a=before.data,b=after.data;
+    const shared=Math.min(a.length,b.length);
+    for (let i=0;i<shared;i++) {
+      if (a[i]!==b[i]) collect(i,a[i],b[i]);
+    }
+    for (let i=shared;i<Math.max(a.length,b.length);i++) {
+      collect(i,a[i],b[i]);
     }
   } else {
     for (const [key,node] of before.nodes) {

@@ -145,3 +145,18 @@ test('radix editing is unambiguous and offsets are exact',()=>{
   assert.equal(parseOffset('100'),100);
   assert.equal(Number.isNaN(parseOffset('1.00000000000000001')),true);
 });
+
+test('binary write-back owns its bytes even for a Buffer subview',()=>{
+  const parent=Buffer.from([9,1,2,9]);
+  const raw=openRaw('binary',parent.subarray(1,3));
+  const map={version:1,format:'binary',fields:[{name:'x',type:'u8',offset:0}]};
+  assert.deepEqual([...modify(raw,map,new Map([['x','7']]))],[7,2]);
+  assert.deepEqual([...parent],[9,1,2,9]);
+  assert.throws(()=>validateDefinition({...map,fields:[{name:'x',type:['u8'],offset:0}]}));
+});
+
+test('out-of-order JSON edits preserve untouched source and numeric signs',()=>{
+  const source=' { "b":12, "keep":1.000, "a":"X" }\n';
+  const map={version:1,format:'json',fields:[{name:'a',path:['a'],type:'string'},{name:'b',path:['b'],type:'number'}]};
+  assert.equal(modify(openRaw('json',source),map,new Map([['a','longer'],['b','-0']])),source.replace('12','-0').replace('X','longer'));
+});
