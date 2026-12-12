@@ -1,8 +1,8 @@
-# modit.
+# > himotoku.
 
-**Version 1.3.2**
+**Version 1.3.3**
 
-Inspect. Map. Modify. — データを読み解き、自在に編集する。
+データを、紐解く。
 
 ブラウザ内で完結する汎用データモディファイア。外部依存なしの静的Webアプリです。
 
@@ -25,7 +25,9 @@ Inspect. Map. Modify. — データを読み解き、自在に編集する。
 
 ## アプリとして使用
 
-Chrome・Edgeのインストール機能、またはiPhone/iPadの共有メニューからホーム画面に追加できます。初回はオンラインで開き、アプリ本体のキャッシュ完了後に再起動するとオフラインでも利用できます。URL取得には通信が必要です。Raw・Mapや編集内容はPWAのキャッシュに保存しません。更新は開いているmoditの画面をすべて閉じた後、次回起動時に適用されます。
+Chrome・Edgeのインストール機能、またはiPhone/iPadの共有メニューからホーム画面に追加できます。初回はオンラインで開き、アプリ本体のキャッシュ完了後に再起動するとオフラインでも利用できます。URL取得には通信が必要です。Raw・Mapや編集内容はPWAのキャッシュに保存しません。更新は開いているhimotokuの画面をすべて閉じた後、次回起動時に適用されます。
+
+旧modit. のPWAは新しい公開URLからインストールし直してください。既存のRaw・Mapファイルはそのまま利用できます。
 
 ## Map v1
 
@@ -56,6 +58,10 @@ node --test test/core.test.mjs
 [MIT License](LICENSE) — Copyright (c) 2026 chuta2323.
 
 ## バージョン履歴
+
+### 1.3.3
+
+- modit. から `> himotoku.` へ改名。アプリ名、アイコン、PWA、公開先を更新。Map v1および既存機能は変更なし。
 
 ### 1.3.2
 
@@ -89,5 +95,5 @@ node --test test/core.test.mjs
 ### 1.0.0
 
 - 初期正式版としてBinary/JSONのInspect・Map・Modify、非破壊出力、入力検証、アイコン中心UI、MappingDataサンプルのダウンロードを確定。
-- 実装の基準コミット: [aac9d7b](https://github.com/chuta2323/modit/commit/aac9d7b939a12f32a7ad456ee334bad3fc5241e6)。この後のバージョン記録コミットはドキュメントのみの変更。
+- 実装の基準コミット: [aac9d7b](https://github.com/chuta2323/himotoku/commit/aac9d7b939a12f32a7ad456ee334bad3fc5241e6)。この後のバージョン記録コミットはドキュメントのみの変更。
 - 確認済み: コアおよびサンプルの3テストケース（JavaScript検証環境でアサーションを実行）。ブラウザ実機での全操作と公開サイトへの反映は開発者による未確認項目。

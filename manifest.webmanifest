@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "modit.",
-  "short_name": "modit.",
-  "description": "Inspect. Map. Modify.",
+  "name": "> himotoku.",
+  "short_name": "himotoku.",
+  "description": "データを、紐解く。",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

@@ -2,8 +2,8 @@
 'use strict';
 
 const SCOPE = self.registration.scope;
-const CACHE_PREFIX = 'modit-shell:' + SCOPE + ':';
-const CACHE_NAME = CACHE_PREFIX + '1.3.2';
+const CACHE_PREFIX = 'himotoku-shell:' + SCOPE + ':';
+const CACHE_NAME = CACHE_PREFIX + '1.3.3';
 const SHELL = [
   'index.html', 'style.css', 'app.mjs', 'core.mjs', 'workspace.mjs', 'samples.mjs',
   'manifest.webmanifest', 'LICENSE', 'icons/icon.svg', 'icons/icon-192.png',
@@ -25,7 +25,7 @@ self.addEventListener('install', event => {
   })());
 });
 
-/** @brief Remove only previous modit caches for this application scope.
+/** @brief Remove only previous himotoku caches for this application scope.
  * @param [in] event Service worker activate event.
  */
 self.addEventListener('activate', event => {
