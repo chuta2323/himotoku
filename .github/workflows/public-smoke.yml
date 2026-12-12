@@ -55,6 +55,35 @@ jobs:
                 await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
                 const keys=await page.evaluate(async()=>{const names=await caches.keys();const c=await caches.open(names.find(n=>n.endsWith(':2.0.0')));return (await c.keys()).map(r=>new URL(r.url).pathname)});
                 assert.equal(keys.length,13);
+                if(name==='webkit'){
+                  const http=require('node:http');
+                  const base='https://chuta2323.github.io/himotoku/';
+                  const files=new Map();
+                  for(const pathname of [...keys,'/himotoku/sw.js']){
+                    const url=new URL(pathname,base);
+                    const response=await fetch(url);
+                    assert.ok(response.ok);
+                    files.set(pathname,{type:response.headers.get('content-type'),body:Buffer.from(await response.arrayBuffer())});
+                  }
+                  const server=http.createServer((req,res)=>{
+                    const path=req.url==='/himotoku/'?'/himotoku/index.html':req.url;
+                    const file=files.get(path);
+                    if(!file){res.writeHead(404);res.end();return;}
+                    res.writeHead(200,{'Content-Type':file.type});res.end(file.body);
+                  });
+                  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+                  const local='http://127.0.0.1:'+server.address().port+'/himotoku/';
+                  await page.goto(local);
+                  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+                  await page.reload();
+                  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+                  server.closeAllConnections();
+                  await new Promise(ok=>server.close(ok));
+                  await page.reload();
+                  assert.equal(await page.locator('header small').textContent(),'v2.0.0');
+                  console.log('WebKit offline, deployed files with origin stopped',await page.evaluate(exercise));
+                  continue;
+                }
                 await ctx.setOffline(true);
                 await page.reload();
                 console.log(name,'offline',await page.evaluate(exercise));
