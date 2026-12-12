@@ -1,6 +1,6 @@
 # > himotoku.
 
-**Version 1.3.4**
+**Version 2.0.0**
 
 データを、紐解く。
 
@@ -59,6 +59,10 @@ node --test test/core.test.mjs
 [MIT License](LICENSE) — Copyright (c) 2026 chuta2323.
 
 ## バージョン履歴
+
+### 2.0.0
+
+- 非破壊出力、PWAのオフライン動作を確認した版です。Mapの形式は引き続きv1です。
 
 ### 1.3.4
 
