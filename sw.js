@@ -3,7 +3,7 @@
 
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = 'himotoku-shell:' + SCOPE + ':';
-const CACHE_NAME = CACHE_PREFIX + '2.0.0';
+const CACHE_NAME = CACHE_PREFIX + '2.0.0-icon1';
 const SHELL = [
   'index.html', 'style.css', 'app.mjs', 'core.mjs', 'workspace.mjs', 'samples.mjs',
   'manifest.webmanifest', 'LICENSE', 'icons/icon.svg', 'icons/icon-192.png',
