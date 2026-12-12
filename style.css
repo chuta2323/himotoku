@@ -33,11 +33,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .search-field{position:relative;display:flex;align-items:center;flex:1;min-width:150px}
 .search-field>.icon{position:absolute;left:10px;color:var(--muted)}
 .search-field>input{width:100%;min-height:44px;padding-left:36px}
-.filter-control{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
-.filter-control>.icon{width:17px;height:17px;color:var(--muted)}
-.status-icon{display:inline-flex;align-items:center;vertical-align:middle;color:var(--muted)}
-.status-icon .icon{width:17px;height:17px}
-tr[data-changed=true] .status-icon{color:var(--ink)}
 @media(max-width:720px){nav .icon-label{flex:1;padding:8px 6px}.search-field{flex-basis:100%}}
 
 header small{margin-left:auto;color:var(--muted)}
@@ -53,8 +48,6 @@ nav button{flex:1}
 #map-fields td:last-child{min-width:52px}
 #fields textarea{min-width:120px;margin:0;font-family:inherit;resize:vertical}
 #fields select{min-width:120px}
-.sort-button{border:0;background:transparent;padding:4px;display:inline-flex;align-items:center;gap:4px;font-weight:650}
-.sort-button .icon{width:14px;height:14px;color:var(--muted)}
 .group-row th{background:var(--bg);padding:5px 8px}
 .group-row button{border:0;background:transparent;font-weight:650;text-align:left;width:100%}
 details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
@@ -67,8 +60,6 @@ nav button.tab-dirty::after{content:"";display:inline-block;width:8px;height:8px
 nav button.tab-dirty:not([aria-current=true])::after{background:var(--accent);outline:none}
 #map-fields tr[data-invalid=true]{background:var(--edited)}
 #map-fields .map-row-error{color:var(--error);min-width:180px;white-space:normal}
-#map-fields .map-actions{white-space:nowrap;min-width:190px}
-#map-fields .map-actions button{margin-right:2px}
 #inspection mark{background:var(--accent);color:var(--accent-ink);border-radius:2px}
 #inspection .preview-selected{background:var(--edited)}
 
