@@ -49,10 +49,14 @@ JSONはUTF-8（BOMなし）、pathはキー文字列と配列インデックス�
 node --test test/core.test.mjs
 ```
 
+## ライセンス
+
+[MIT License](LICENSE) — Copyright (c) 2026 chuta2323.
+
 ## バージョン履歴
 
 ### 1.0.0
 
 - 初期正式版としてBinary/JSONのInspect・Map・Modify、非破壊出力、入力検証、アイコン中心UI、MappingDataサンプルのダウンロードを確定。
-- 実装の基準コミット: [aac9d7b](https://github.com/chuta2323/modit/commit/aac9d7b939a12f32a7ad456ee334bad3fc5241e6)。この後のバージョン記録コミットはドキュメントのみの変更。
+- 実装の基準コミット: [aac9d7b](https://github.com/chuta2323/himotoku/commit/aac9d7b939a12f32a7ad456ee334bad3fc5241e6)。この後のバージョン記録コミットはドキュメントのみの変更。
 - 確認済み: コアおよびサンプルの3テストケース（JavaScript検証環境でアサーションを実行）。ブラウザ実機での全操作と公開サイトへの反映は開発者による未確認項目。
