@@ -1,0 +1,64 @@
+name: Public v2.0.0 browser checks
+on:
+  push:
+    branches: [qa/public-v2.0.0]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - run: npm install --prefix "$RUNNER_TEMP/qa" --no-save playwright@1.56.1
+      - name: Check live version, editing, output and offline shell
+        run: |
+          cd "$RUNNER_TEMP/qa"
+          node <<'JS'
+          const {chromium,firefox,webkit}=require('playwright');
+          const assert=require('node:assert/strict');
+          async function exercise(){
+           const el=id=>document.getElementById(id),delay=()=>new Promise(r=>setTimeout(r,5)),click=async id=>{el(id).click();await delay()},check=(v,m)=>{if(!v)throw Error(m)},field=name=>document.querySelector('#fields [aria-label="'+name+'"]');
+           const set=(e,value,event='change')=>{e.value=value;e.dispatchEvent(new Event(event,{bubbles:true}))};
+           const file=async(id,blob,name)=>{const dt=new DataTransfer();dt.items.add(new File([blob],name));el(id).files=dt.files;el(id).dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,40))};
+           window.confirm=()=>true;let blob;const original=URL.createObjectURL;URL.createObjectURL=b=>{blob=b;return original.call(URL,b)};
+           try{
+            set(el('format'),'binary');await click('sample');check(!el('raw').hidden,'raw tab');
+            set(el('representation'),'hex');set(field('Threshold'),'FF');await click('undo');check(field('Threshold').value.toLowerCase()==='0x5','undo');await click('redo');
+            set(el('representation'),'bin');check(field('Threshold').value==='0b11111111','BIN');set(field('Threshold'),'100000000');check(el('export').disabled,'range');await click('undo');await click('export');check(new Uint8Array(await blob.arrayBuffer())[7]===255,'binary bytes');
+            set(el('search'),'Counter','input');check(field('Counter')&&!field('Enabled'),'filter');set(el('search'),'','input');set(el('raw-sort'),'name');
+            await file('compare-file',Uint8Array.of(100,0,232,3,0,0,1,6,255),'other.dat');check(el('differences').rows.length===1,'diff');
+            document.querySelector('[data-tab="map"]').click();el('preview').open=true;check(el('inspection').textContent.includes('ASCII'),'preview');
+            await click('toggle-editor');let map=JSON.parse(el('definition').value);map.fields[1].name='Renamed';set(el('definition'),JSON.stringify(map),'input');await click('apply');await click('save-map');check(JSON.parse(await blob.text()).fields[1].name==='Renamed','map save');
+            document.querySelector('[data-tab="setup"]').click();set(el('format'),'json');await click('sample');set(field('Name'),'編集');await click('export');check(JSON.parse(await blob.text()).device.name==='編集','json edit');
+            document.querySelector('[data-tab="setup"]').click();await file('raw-file','{"device":{"id":3,"name":"X","enabled":true,"mode":1}}','fresh.json');check(el('raw-info').textContent.includes('fresh.json'),'raw file');
+            await file('map-file',JSON.stringify({version:1,format:'json',fields:[{name:'n',path:['device','id'],type:'number'}]}),'filemap.json');check(!el('start').disabled,'Map file');await click('start');check(field('n'),'mapped field');
+            document.querySelector('[data-tab="setup"]').click();await click('new-map');await click('add-field');check(el('map-fields').querySelector('.map-detail'),'create');await click('map-undo');check(!el('map-fields').rows.length,'map undo');await click('map-redo');check(el('map-fields').rows.length>0,'map redo');
+            return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,nav:performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd};
+           }finally{URL.createObjectURL=original}
+          }
+          
+          (async()=>{
+            for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
+              const browser=await engine.launch({env:{...process.env,HOME:require('node:os').userInfo().homedir}});
+              try {
+                const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
+                const page=await ctx.newPage();
+                page.on('pageerror',error=>console.error('PAGE ERROR',error));
+                await page.goto('https://chuta2323.github.io/himotoku/',{waitUntil:'networkidle'});
+                for(let attempt=0;attempt<24&&await page.locator('header small').textContent()!=='v2.0.0';attempt++){await page.waitForTimeout(5000);await page.goto('https://chuta2323.github.io/himotoku/?check='+Date.now())}
+                assert.equal(await page.locator('header small').textContent(),'v2.0.0');
+                await page.goto('https://chuta2323.github.io/himotoku/');
+                console.log(name,'online',await page.evaluate(exercise));
+                await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+                await page.reload();
+                await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+                const keys=await page.evaluate(async()=>{const names=await caches.keys();const c=await caches.open(names.find(n=>n.endsWith(':2.0.0')));return (await c.keys()).map(r=>new URL(r.url).pathname)});
+                assert.equal(keys.length,13);
+                await ctx.setOffline(true);
+                await page.reload();
+                console.log(name,'offline',await page.evaluate(exercise));
+              } finally {await browser.close()}
+            }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
